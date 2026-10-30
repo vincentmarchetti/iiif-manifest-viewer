@@ -193,14 +193,13 @@ export class SceneRender {
         Calling it scene_x to avoid confusion with this.scene, the static IIIF resource
         as represented in manifesto
         */
-        const profile:X3D.ProfileInfo = this.manifest_render.browser.getProfile("Full");
-        this.scene_x3d =  await this.manifest_render.browser.createScene(profile);
+        //const profile:X3D.ProfileInfo = this.manifest_render.browser.getProfile("Full");
+        this.scene_x3d =  await this.retrieve_x3d_init();
         
         
         if (this.scene_x3d != null){
             const proto_node = await this.retrieve_x3d_init();
-            console.log(`retrieved proto_node ${proto_node}`);
-            this.scene_x3d.rootNodes.push( proto_node.rootNodes[0] );
+            
             
             this.addNavigationInfo(  this.scene_x3d.rootNodes );
             this.addDefaultLighting( this.scene_x3d.rootNodes );
