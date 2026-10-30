@@ -6,7 +6,8 @@
   "type": "module",
   "main": "./src/index.ts",
   "scripts": {
-    "build": "echo \"Compiling this package to .js is disabled\""
+    "build": "echo \"Compiling this package to .js is disabled\"",
+    "pack" : "node pack_x3d_init.js"
   },
   "devDependencies": {
     "buffer": "^6.0.3",
