@@ -12,6 +12,8 @@ import {Transform,
 import {Vector3} from "threejs-math";
 import {Actors} from "./Actors.ts";
 
+import { x3d_init } from "./x3d_init.js";
+
 import type X3D from "x_ite";
 
 type WrappedInline = X3D.ConcreteNodeTypes["Transform"] | X3D.ConcreteNodeTypes["Inline"];
@@ -194,7 +196,12 @@ export class SceneRender {
         const profile:X3D.ProfileInfo = this.manifest_render.browser.getProfile("Full");
         this.scene_x3d =  await this.manifest_render.browser.createScene(profile);
         
+        
         if (this.scene_x3d != null){
+            const proto_node = await this.retrieve_x3d_init();
+            console.log(`retrieved proto_node ${proto_node}`);
+            this.scene_x3d.rootNodes.push( proto_node.rootNodes[0] );
+            
             this.addNavigationInfo(  this.scene_x3d.rootNodes );
             this.addDefaultLighting( this.scene_x3d.rootNodes );
             this.addBackground(      this.scene_x3d.rootNodes );
@@ -482,7 +489,7 @@ export class SceneRender {
         */
         this.viewpoints[anno.ResourceId] = cameraNode;
         
-        actors[anno.ResourceId] = Actors.Viewpoint(anno.ResourceId , this);
+        this.actors[anno.ResourceId] = Actors.Viewpoint(anno.ResourceId , this);
         
         if ( this.defaultViewpoint == null && 
             !anno.Behavior.includes("hidden")){
@@ -684,6 +691,13 @@ export class SceneRender {
         }
         const msg = `SceneRender.translation_from_lookat | unsupport type ${lookAtType}`;
         throw new Error(msg);
+    }
+    
+    private async retrieve_x3d_init()
+    {
+        
+        return  await this.manifest_render.browser.createX3DFromString(x3d_init);
+        
     }
 }
 
