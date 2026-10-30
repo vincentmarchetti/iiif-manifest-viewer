@@ -1,0 +1,294 @@
+	<Group>
+		<ProtoDeclare name="OverlayLabel">
+		<ProtoInterface>
+<!-- 
+		  target is an SFVec3f value, xyz spatial coordinates, which an 
+		  instance of this prototypw will use to calculate XY coordinates
+		  to place a text label which will track that point on a 2D overlay
+		  of the 3D viewport
+ -->
+			<field	name="target"
+					type="SFVec3f"
+					accessType='initializeOnly'
+					value="0 0 0"/>
+			
+<!-- 
+			visibility is an SFVec3f value which determines from what
+			directions the label will be visible from. The logic will
+			display the label if the angle between this visibility vector and
+			the vector from target to viewpoint is less than/equal to 90 degrees
+			
+			If the target is on the surface of a solid body, then the
+			outward normal vector will be a reasoble value for the visibily
+			
+			If the visibility value is 0,0,0 (the zero vector) then the label will
+			be displayed from all directions
+ -->
+			<field name="visibility"
+			      type="SFVec3f"
+			      accessType='initializeOnly'
+					  value="0 0 0"/>
+
+
+			<field	name="fieldOfView"
+					type="SFFloat"
+					accessType='initializeOnly'
+					value="0.785398"/>
+
+			<field	name="label"
+					type="MFNode"
+					accessType='initializeOnly'/>
+
+			<field	name="position"
+					type="SFVec3f"
+					accessType='inputOnly'/>
+			<field	name="orientation"
+					type="SFRotation"
+					accessType='inputOnly'/>
+
+			<field	name="touchTime"
+					type="SFTime"
+					accessType='outputOnly'/>
+		</ProtoInterface>
+		<ProtoBody>
+		<Transform DEF="track_transform" translation="0.45 0.45 0">
+		<TouchSensor DEF="label_touch" description="Choose viewpoint"	/>
+		<Switch DEF="label_switch" whichChoice="0">
+		<IS>
+        <connect nodeField="children" protoField="label"/>
+    </IS>
+		</Switch>
+		</Transform>
+		<Script	 DEF="track_script" mustEvaluate="true" >
+			<field	name="position"
+					type="SFVec3f"
+					accessType="inputOnly"/>
+			<field	name="orientation"
+					type="SFRotation"
+					accessType="inputOnly"/>
+			<field	name="fieldOfView"
+					type="SFFloat"
+					accessType="initializeOnly"/>
+			<field	name="target"
+					type="SFVec3f"
+					accessType="initializeOnly"/>
+      <field name="visibility"
+			      type="SFVec3f"
+			      accessType='initializeOnly'
+					  value="0 0 0"/>
+
+			<field	name="track"
+					type="SFVec3f"
+					accessType="outputOnly"/>
+			<field	name="label_switch_changed"
+					type="SFInt32"
+					accessType="outputOnly"/>
+					
+			<field  name="inner_touchTime" 
+			        type="SFTime"
+			        accessType="inputOnly"/>
+			        
+			<field  name="touchTime" 
+			        type="SFTime"
+			        accessType="outputOnly"/>
+					
+      <IS>
+        <connect nodeField="position" protoField="position"/>
+        <connect nodeField="orientation" protoField="orientation"/>
+        <connect nodeField="target" protoField="target"/>
+        <connect nodeField="fieldOfView" protoField="fieldOfView"/>
+        <connect nodeField="touchTime" protoField="touchTime"/>
+        <connect nodeField="visibility" protoField="visibility"/>        
+      </IS>
+      <![CDATA[
+        javascript:
+      
+      
+      function initialize() {
+          console.log("initialize");
+      }
+      
+      
+      function prepareEvents() {
+          //console.log("prepareEvents called");
+      }
+      
+      let _position;
+      let _orientation;
+      
+      function position(val, time) {
+          _position = val;
+      }
+      
+      
+      function orientation(val, time) {
+          _orientation = val;
+      }
+      
+      function eventsProcessed() {
+          //console.log(`eventsProcessed ${_position} | ${_orientation}`);
+          
+          if (!_position || !_orientation) return;
+          const scaleFoV = 0.5 / Math.tan(0.5 * fieldOfView);
+      
+          // relativeTarget is a vector from viewpoint position to  
+          // the target position
+          const relativeTarget = [
+              target[0] - _position[0],
+              target[1] - _position[1],
+              target[2] - _position[2]
+          ];
+      
+          const targetDot = 
+              relativeTarget[0] * _orientation[0] +
+              relativeTarget[1] * _orientation[1] +
+              relativeTarget[2] * _orientation[2];
+      
+          const targetPar = [
+              targetDot * _orientation[0],
+              targetDot * _orientation[1],
+              targetDot * _orientation[2],
+          ];
+      
+          const targetPerp = [
+              relativeTarget[0] - targetPar[0],
+              relativeTarget[1] - targetPar[1],
+              relativeTarget[2] - targetPar[2]
+          ];
+      
+          const targetCross = [
+              _orientation[1] * targetPerp[2] - _orientation[2] * targetPerp[1],
+              _orientation[2] * targetPerp[0] - _orientation[0] * targetPerp[2],
+              _orientation[0] * targetPerp[1] - _orientation[1] * targetPerp[0]
+          ];
+      
+          const cs = Math.cos(_orientation[3]);
+          const sn = Math.sin(_orientation[3]);
+      
+          const targetRot = [
+              targetPar[0] + cs * targetPerp[0] - sn * targetCross[0],
+              targetPar[1] + cs * targetPerp[1] - sn * targetCross[1],
+              targetPar[2] + cs * targetPerp[2] - sn * targetCross[2]
+          ];
+      
+          const visibleDot = 
+              relativeTarget[0] * visibility[0] +
+              relativeTarget[1] * visibility[1] +
+              relativeTarget[2] * visibility[2];
+              
+              
+          // newPosition function calculates XY coordinates of the 3D target
+          // position projected onto the label_layer plane, which is assumed to 
+          // be rendered with an OrthoViewpoint of limits (-1 -1 +1 +1)
+          
+          // newPosition function will return a value of null if the geometry
+          // computation shows that the label should be invisible from the model
+          // viewpoint
+          
+          const newPosition = (() => {
+              // this is condition that the target position is behind
+              // the model viewpoint 
+              if (targetRot[2] > 0.0) return null;
+              if (visibleDot > 0.0)   return null;
+              const px = -scaleFoV * Math.tan(targetRot[0] / targetRot[2]);
+              const py = -scaleFoV * Math.tan(targetRot[1] / targetRot[2]);
+              //if (Math.abs(px) > 0.45 || Math.abs(py) > 0.45) return null;
+              return new SFVec3f(px, py, 0);
+          })();
+      
+          if ( newPosition === null) {
+              //console.log("out of bounds");
+              label_switch_changed = -1; // hide annotation
+          }
+          else {
+              //console.log("in bounds");
+              label_switch_changed = 0; // show annotation
+              track = newPosition;
+          }
+      
+      }
+      
+      function inner_touchTime(eventValue) {
+          console.log(`inner_touchTime activated at time: ${eventValue}`);
+          touchTime=eventValue;
+      }
+      ]]>
+
+		</Script>
+		
+		
+		<ROUTE  fromNode="track_script"	fromField="track"
+            toNode="track_transform" 		toField="translation" />
+
+		<ROUTE  fromNode="track_script"	fromField="label_switch_changed"
+			      toNode="label_switch" 	toField="whichChoice" />
+			      
+    <ROUTE fromNode="label_touch" fromField="touchTime" 
+		       toNode="track_script" toField="inner_touchTime"/>
+		</ProtoBody>
+		</ProtoDeclare>
+
+
+		<LayerSet activeLayer="1" order="0 1 2 3">
+		<Layer DEF="model_layer"
+		       containerField="layers" pickable="false"> <!-- Open the models Layer -->
+	    <Viewpoint DEF="model_viewpoint" position="0 0 10" orientation="0 0 1 0" fieldOfView="0.785398" description="Model Viewpoint"/>	
+		<ProximitySensor DEF="proximity_id" center="0 0 0" size="100 100 100"/>
+		</Layer>  		<!-- Close the labels Layer -->
+
+		<Layer containerField="layers"
+				DEF="label_layer" visible="true"> 		<!-- Open the labels Layer -->
+		<!-- 
+    Following 1 ROUTE controls the visibility of the entire labels HUD layer
+		from the isBound field of the label-viewing viewpoint, also think
+		of as the browsing viewpoint
+    -->
+		<ROUTE  fromNode="model_viewpoint" fromField="isBound"                                    
+		        toNode="label_layer" toField="visible" />
+
+		<OrthoViewpoint position="0 0 1" fieldOfView="-0.5 -0.5 0.5 0.5"/>
+
+    <!-- 
+		Following 2 ROUTE statements send the position and orientation of the
+		browsing viewpoint to the label , where the appropriate position of
+		the label in effective 2D layer label will be calculated and used to
+		position the label nodes
+    -->
+		</Layer>		<!-- Close the labels Layer -->
+		
+    <LayoutLayer containerField="layers"
+        DEF="backbutton_layer" visible="true">
+        <Layout size="1 1" offset=" -0.5 -0.5 0" scaleMode='"STRETCH" "FRACTION"'/>
+		<TouchSensor DEF="backbuton_touch" description="Return Home"	/>
+		
+		<Transform scale="0.05 0.05 1" translation=" 0.1  0.9 0">
+		<Shape>
+		  <IndexedFaceSet coordIndex="0 6 1 -1 5 4 3 2"  solid="false">
+		    <Coordinate containerField="coord"
+		    point="-1 0 0, -0.33 0.5 0, -0.33 0.20 0, 0.66 0.20 0, 0.66 -0.20 0, -0.33 -0.20 0, -0.33 -0.5 0" />
+		  </IndexedFaceSet>
+		  <Appearance>
+		    <Material diffuseColor="0 0 0" emissiveColor="1 1 0"/>
+		  </Appearance>
+		</Shape>
+	  </Transform>
+
+    </LayoutLayer>
+
+		
+		</LayerSet>
+		
+		<BooleanFilter DEF="model_viewpoint_negate_isBound"/>
+		<ROUTE  fromNode="model_viewpoint" fromField="isBound" 
+		        toNode="model_viewpoint_negate_isBound" toField="set_boolean" />
+		<ROUTE  fromNode="model_viewpoint_negate_isBound" fromField="inputNegate" 
+		        toNode="backbutton_layer" toField="visible" />
+
+	  <BooleanTrigger DEF="backbutton_touch_trigger"/>  
+	  <ROUTE fromNode="backbuton_touch" fromField="touchTime"
+	         toNode="backbutton_touch_trigger" toField="set_triggerTime" />
+	  <ROUTE fromNode="backbutton_touch_trigger" fromField="triggerTrue"
+	         toNode="model_viewpoint" toField="set_bind" />
+		        
+		
+	</Group>
