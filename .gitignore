@@ -1,3 +1,4 @@
 node_modules
 dist
 package-lock.json
+src/x3d_init.ts
