@@ -198,16 +198,26 @@ export class SceneRender {
         
         
         if (this.scene_x3d != null){
-            const proto_node = await this.retrieve_x3d_init();
             
+            const model_layer = ( () => {
+                try{
+                    const retVal = this.scene_x3d.getNamedNode("model_layer");
+                    console.log(`identified model_layer as ${retVal}`);
+                    return retVal;
+                }
+                catch(error){
+                    console.error(`failed to identify model_layer: ${error}`);
+                    throw new Error("initializing x3e", {cause : error});
+                }
+            })();
             
             this.addNavigationInfo(  this.scene_x3d.rootNodes );
-            this.addDefaultLighting( this.scene_x3d.rootNodes );
+            this.addDefaultLighting( model_layer.children );
             this.addBackground(      this.scene_x3d.rootNodes );
             
             this.scene_properties.Items.forEach( (page:manifesto.AnnotationPage) => {
                 if (this.scene_x3d != null)
-                    this.addAnnotationPage(this.scene_x3d.rootNodes, page);
+                    this.addAnnotationPage(model_layer.children, page);
             });
             
 
