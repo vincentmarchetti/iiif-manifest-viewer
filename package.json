@@ -15,7 +15,7 @@
     "chai": "^6",
     "parcel": "^2.16.1",
     "rimraf": "^6.1.2",
-    "typescript": "^5.9.3"
+    "typescript": "^6"
   },
   "dependencies": {
   }
