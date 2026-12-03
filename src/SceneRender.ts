@@ -10,7 +10,7 @@ import {Transform,
         directionFromDisplacement } from "@kshell/iiif-x3d-transforms";
         
 import {Vector3} from "threejs-math";
-import {Actors} from "./Actors.ts";
+//import {Actors} from "./Actors.ts";
 
 import { x3d_init } from "./x3d_init.js";
 
@@ -112,26 +112,15 @@ export class SceneRender {
     // a default color for background in X3D color convention, 0 is black, 1.0 is white 
     private readonly defaultBackground : [number, number, number]= [0.925,0.925,0.925];    
     
-    /**
-    The viewpoints object will be populated by values of the ViewPoint nodes 
-    The name  of each property will be the IIIF id of the underlying IIIF Camera resource
-    
-    
-    Developer Note 2026 08 15 : I don't know if Typescript has a way of representing
-    that all the properties of an object have a known type, but if Typescript does,
-    then viewpoints has all properties of type X3D.ViewpointProxy
-    **/
-    private viewpoints:Object = new Object();
-    /**
-    If no non-hidden camera is defined for the Scene in the Manifest, either the first non-hidden camera defined in the manifest 
-    or an anonymous (no IIIF resource or id) Viewpoint 
-    **/
-    private defaultViewpoint: X3D.ViewpointProxy | null = null;
+    private annotations : manifesto.AnnotationSet;
     
     public constructor( scene : manifesto.Scene, manifest_render:IManifestRender){        
         this.manifest_render = manifest_render;
         this.scene_properties = scene;
-        
+        this.annotations =  manifesto.AnnotationSet
+                            .loadFromManifest(manifest_render.manifest)
+                            .targetChainIncludes(scene.ResourceId);
+        console.debug(`SceneRender.constructor: loaded ${this.annotations.length} annotations`);
         if ( this.manifest_render.x3dLib == undefined ){
             throw new Error("global this.manifest_render.x3dLib not defined in SceneRender.constuctor");
         }
@@ -199,9 +188,9 @@ export class SceneRender {
         
         if (this.scene_x3d != null){
             
-            const model_layer = ( () => {
+            const model_layer = ( ():X3D.GroupProxy => {
                 try{
-                    const retVal = this.scene_x3d.getNamedNode("model_layer");
+                    const retVal = this.scene_x3d.getNamedNode("model_layer") as X3D.GroupProxy;
                     console.log(`identified model_layer as ${retVal}`);
                     return retVal;
                 }
@@ -226,6 +215,7 @@ export class SceneRender {
             this.isHouseLightsOn = ( countLights == 0 );
             console.debug(`isHouseLights set to ${this.isHouseLightsOn}`)
             
+            /*
             const nc = Object.getOwnPropertyNames(this.viewpoints).length;
             console.log(`manifest defines ${nc} viewpoints ${Object.getOwnPropertyNames(this.viewpoints)}`);
             if (this.defaultViewpoint != null)
@@ -235,11 +225,11 @@ export class SceneRender {
                 this.defaultViewpoint = this.makeDefaultViewpoint();
                 this.scene_x3d.rootNodes.push( this.defaultViewpoint );
             }
-                
+            */
 
             await this.manifest_render.browser.replaceWorld(this.scene_x3d); 
             console.debug(`binding defaultViewpoint`);            
-            this.defaultViewpoint.set_bind = true;
+            //this.defaultViewpoint.set_bind = true;
             
             console.info(`Scene \n${this.scene_x3d.toXMLString()}`);
         }
@@ -249,24 +239,6 @@ export class SceneRender {
         return this as SceneHooks
     }
     
-    /**
-    returns a Viewpoint X3D node at the default position (0,0,10)
-    and pointed toward the origin
-    
-    This function does nothing else beyond creating the node;
-    it is not added to any containerr, the scene, any SceneRender members;
-    and the Viewport is not bound to it
-    **/
-    private makeDefaultViewpoint(): X3D.ViewpointProxy {
-        const retVal : X3D.ViewpointProxy = 
-            this.createNode("Viewpoint") as X3D.ViewpointProxy;
-        retVal.fieldOfView = Math.PI/4; // in radians
-        
-        retVal.orientation = new this.manifest_render.x3dLib.SFRotation(0,0,1,0);        
-        retVal.position = new this.manifest_render.x3dLib.SFVec3f(0,0,+10);        
-        retVal.centerOfRotation = new this.manifest_render.x3dLib.SFVec3f(0,0,0);
-        return retVal;
-    }
     
     private addNavigationInfo(container):void {
         const navInfo = this.createNode("NavigationInfo") as X3D.ConcreteNodeTypes["NavigationInfo"]
@@ -354,8 +326,10 @@ export class SceneRender {
             if ((bodySource as any).isModel )
                 return this.addModel(container, anno);
     
+            /*
             if ((bodySource as any).isCamera )
                 return this.addCamera(container, anno);
+            */
                 
             if ((bodySource as any).isLight )
                 return this.addLight(container, anno);
@@ -496,14 +470,16 @@ export class SceneRender {
         If cameras has no "default" Viepoint yet, and the Camera resource does not
         have hidden behavior, then the "default" [property is initialiized with this camera]
         */
-        this.viewpoints[anno.ResourceId] = cameraNode;
+        //this.viewpoints[anno.ResourceId] = cameraNode;
         
-        this.actors[anno.ResourceId] = Actors.Viewpoint(anno.ResourceId , this);
+        //this.actors[anno.ResourceId] = Actors.Viewpoint(anno.ResourceId , this);
         
+        /*
         if ( this.defaultViewpoint == null && 
             !anno.Behavior.includes("hidden")){
             this.defaultViewpoint = cameraNode;
         }
+        */
         
         console.info(`camera fragment \n${cameraNode.toXMLString()}`);
         container.push( cameraNode );
@@ -513,17 +489,17 @@ export class SceneRender {
 
     private addLight(  container, anno : manifesto.Annotation):void {
         const light = (():manifesto.Light => {
-            return thisOrSource( anno.Body ) as manifesto.Light;
+            return thisOrSource( anno.Body ) as unknown as manifesto.Light;
         })();
         
-        if (light.isAmbientLight ||
-            light.isDirectionalLight ||
-            light.isSpotLight )
+        if ((light as any).isAmbientLight ||
+            (light as any).isDirectionalLight ||
+            (light as any).isSpotLight )
                 return this.addX3Dv3Light(  container, anno );
                 
         else{
             console.warn(`unsupported light type ${light.ResourceType}`);
-            return null;
+            return;
         }
     }
     
@@ -531,13 +507,13 @@ export class SceneRender {
         
     
         const light = (():manifesto.Light => {
-            return thisOrSource( anno.Body ) as manifesto.Light;
+            return thisOrSource( anno.Body ) as unknown as manifesto.Light;
         })();
         console.info(`create  X3Dv3Light for ${light.ResourceType}`);
         
         
         // lookAt vs SpecificResource check
-        if ((anno.Body as any).isSpecificResource && (light.LookAt != null))
+        if ((anno.Body as any).isSpecificResource && ((light as any).LookAt != null))
         {
             const msg:string = `SceneRender.addSpotLight | case of lookAt wrapped in SpecificResource not implemented`;
             throw new Error(msg);
@@ -575,7 +551,7 @@ export class SceneRender {
             }
             const msg = `SceneRender.addX3Dv3Light | unsupported lookAt resource ${lookAt.ResourceType}`;
             throw new Error(msg);
-        })(light.LookAt);
+        })((light as any).LookAt);
 
         //const lightNode =  this.createNode("SpotLight") as X3D.SpotLightProxy;
 
@@ -598,19 +574,19 @@ export class SceneRender {
         })();   
         
         
-        const angle_degrees = light.Angle ?? 15.0;
+        const angle_degrees = (light as any).Angle ?? 15.0;
         const angle = Math.max(0.0, Math.min( Math.PI/2, angle_degrees * Math.PI/180.0));        
         
         const lightNode = ( ()=> {
-            if (light.isAmbientLight){
-                var rv = this.buildAmbientLightArray(
+            if ((light as any).isAmbientLight){
+                const rv = this.buildAmbientLightArray(
                     lightColor,
                     lightIntensity
                 );            
                 return rv;
             }
-            if (light.isDirectionalLight){
-                var rv = this.createNode("DirectionalLight") as X3D.DirectionalLightProxy;
+            if ((light as any).isDirectionalLight){
+                const rv = this.createNode("DirectionalLight") as X3D.DirectionalLightProxy;
                 rv.global=true;
                 rv.ambientIntensity = 0.0;
                 rv.intensity = lightIntensity;
@@ -618,8 +594,8 @@ export class SceneRender {
                 rv.direction = new this.manifest_render.x3dLib.SFVec3f(...lightDirection.x3dArgs);
                 return rv;
             }
-            if (light.isSpotLight){
-                var rv = this.createNode("SpotLight") as X3D.SpotLightProxy;
+            if ((light as any).isSpotLight){
+                const rv = this.createNode("SpotLight") as X3D.SpotLightProxy;
                 rv.global=true;
                 rv.ambientIntensity = 0.0;
                 rv.intensity = lightIntensity;
