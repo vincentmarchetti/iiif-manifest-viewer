@@ -3,7 +3,7 @@
         "allowSyntheticDefaultImports": true,
         "declaration": true,
         "forceConsistentCasingInFileNames": true,
-        "lib": [ "es2022", "dom"],
+        "lib": [ "es2025", "esnext", "dom"],
         "module": "NodeNext",
         "moduleResolution": "NodeNext",
         "noImplicitAny": false,
@@ -17,7 +17,7 @@
         "esModuleInterop": true,
         "strictNullChecks": true,
         "strictPropertyInitialization" : true,
-        "target": "es6"
+        "target": "es2025"
     },
     "include" : ["src/index.ts"]
 }
