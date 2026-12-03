@@ -7,6 +7,7 @@
   "main": "./src/index.ts",
   "scripts": {
     "build": "echo \"Compiling this package to .js is disabled\"",
+    "check": "tsc --noEmit",
     "pack" : "node pack_x3d_init.js"
   },
   "devDependencies": {
