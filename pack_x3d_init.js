@@ -1,4 +1,18 @@
 //const fs = require('fs');
+/*
+Developer note 20261203
+This 'packing' script is required because we want to have XML text, namely
+the contents of the file x3d_init.xml; available as a Javascript variable
+for passing to X_ITE to initialize a scene from XML encoded text.
+
+However, just simply embedding XML text in a .js file would require
+a lot of Javascript literal text escaping; or as here, just encoding the
+whole this as b64 text, composed entirely of safe characters.
+
+It is possible in future to look for some bundler package that could do
+this entirely within a build script.
+
+*/
 import * as fs from 'fs';
 import { TextEncoder, TextDecoder } from 'util';
 
