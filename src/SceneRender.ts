@@ -126,12 +126,16 @@ export class SceneRender {
         }
     };
     
-    private scene_x3d?: X3D.X3DScene;
+    // developer note 20261203
+    // in following, ! is acting as typescript definition assertion operator
+    // My promise that these will be defined before use.
+    // In detail, they are defined in render function, or an Error wull be raised
+    private scene_x3d!   : X3D.X3DScene;
+    private model_layer! : X3D.LayerProxy;
+    private label_layer! : X3D.LayerProxy;
+    private proximity_id! : X3D.ProximitySensorProxy;
     
     private createNode( tag:string ) {
-        if (this.scene_x3d == null){
-            throw new Error("SceneRender.createNode: scene_node not initialized");
-        }
         console.debug(`SceneRender.createNode ${tag}`);
         return this.scene_x3d.createNode(tag);
     }
@@ -174,39 +178,37 @@ export class SceneRender {
     public async render() : Promise<SceneHooks> {
         console.debug( `enter SceneRende.render for scene ${this.scene_properties?.id}`);
         
-        /*
-        scene_x is a constructed representation of the scenegraph int he X_ITE 
-        context. It is roughly  the Scene element in the this.manifest_render.x3dLib as well as the DOM tree. 
-        Strictly, it  it is not an this.manifest_render.x3dLib node.
-        
-        Calling it scene_x to avoid confusion with this.scene, the static IIIF resource
-        as represented in manifesto
-        */
-        //const profile:X3D.ProfileInfo = this.manifest_render.browser.getProfile("Full");
-        this.scene_x3d =  await this.retrieve_x3d_init();
-        
-        
-        if (this.scene_x3d != null){
-            
-            const model_layer = ( ():X3D.GroupProxy => {
-                try{
-                    const retVal = this.scene_x3d.getNamedNode("model_layer") as X3D.GroupProxy;
-                    console.log(`identified model_layer as ${retVal}`);
-                    return retVal;
-                }
-                catch(error){
-                    console.error(`failed to identify model_layer: ${error}`);
-                    throw new Error("initializing x3e", {cause : error});
-                }
+        try {
+            this.scene_x3d =  await ( async ():Promise<X3D.X3DScene> => {
+                const _x3d = await this.retrieve_x3d_init();
+                if (_x3d == null) 
+                    throw new Error(`scene initialization failed`);
+                return _x3d;
             })();
             
+            this.model_layer = ( ():X3D.LayerProxy => {
+                return this.scene_x3d.getNamedNode("model_layer") as X3D.LayerProxy;
+            })();
+            
+            this.label_layer = ( ():X3D.LayerProxy => {
+                return this.scene_x3d.getNamedNode("label_layer") as X3D.LayerProxy;
+            })();
+            
+            this.proximity_id = ( ():X3D.ProximitySensorProxy => {
+                return this.scene_x3d.getNamedNode("proximity_id") as X3D.ProximitySensorProxy;
+            })();
+
+        } catch(inner_error){
+            throw new Error("initializing x3d", {cause : inner_error});
+        }
+            
             this.addNavigationInfo(  this.scene_x3d.rootNodes );
-            this.addDefaultLighting( model_layer.children );
+            this.addDefaultLighting( this.model_layer.children );
             this.addBackground(      this.scene_x3d.rootNodes );
             
             this.scene_properties.Items.forEach( (page:manifesto.AnnotationPage) => {
                 if (this.scene_x3d != null)
-                    this.addAnnotationPage(model_layer.children, page);
+                    this.addAnnotationPage(this.model_layer.children, page);
             });
             
 
@@ -226,13 +228,19 @@ export class SceneRender {
                 this.scene_x3d.rootNodes.push( this.defaultViewpoint );
             }
             */
-
+            const cac_structures:manifesto.CACTriple[] = manifesto.cac_triples(this.annotations);
+            cac_structures.slice(0,1).forEach( (cac_triple:manifesto.CACTriple, index:number):void => {
+                this.add_comment_activating_camera( cac_triple, index.toString());
+            });
+            
+            
+            
             await this.manifest_render.browser.replaceWorld(this.scene_x3d); 
             console.debug(`binding defaultViewpoint`);            
             //this.defaultViewpoint.set_bind = true;
             
             console.info(`Scene \n${this.scene_x3d.toXMLString()}`);
-        }
+
         
         
         
@@ -683,6 +691,27 @@ export class SceneRender {
         
         return  await this.manifest_render.browser.createX3DFromString(x3d_init);
         
+    }
+    
+    private add_comment_activating_camera(cac_annotations:manifesto.CACTriple, keystr:string="00"):void{
+        console.debug(`entering add_comment_activating_camera`);
+        const protoName:string = `label_instance_${keystr}`;
+        const protoinstance = this.scene_x3d.createProto("OverlayLabel") as X3D.X3DPrototypeInstanceProxy;
+        
+        protoinstance["fieldOfView"] = 0.7;
+        protoinstance["label"] = ( ():X3D.SFNode => {
+            const retVal = this.createNode("Group") as X3D.GroupProxy;
+            const shape:X3D.ShapeProxy = this.createNode("Shape") as X3D.ShapeProxy;
+            retVal.children.push(shape);
+            return retVal as X3D.SFNode;
+        })();
+        
+        this.scene_x3d.addNamedNode(protoName, protoinstance);
+        this.label_layer.children.push(protoinstance);
+        
+        this.scene_x3d.addRoute(this.proximity_id, "position_changed", protoinstance,"position");
+        
+        return;
     }
 }
 
