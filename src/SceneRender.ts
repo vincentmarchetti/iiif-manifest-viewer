@@ -698,19 +698,48 @@ export class SceneRender {
         const protoName:string = `label_instance_${keystr}`;
         const protoinstance = this.scene_x3d.createProto("OverlayLabel") as X3D.X3DPrototypeInstanceProxy;
         
-        protoinstance["fieldOfView"] = 0.7;
-        protoinstance["label"] = ( ():X3D.SFNode => {
+        const initValue = ((name:string, value) => {
+            const field = protoinstance.getField(name);
+            console.log(`add_comment_activating_camera.initValue : field ${name} is ${field.getType()}`);
+            if (field.getType() == this.manifest_render.x3dLib.X3DConstants.MFNode)
+                (field as any).push(value);
+            else
+                field.setValue(value);
+        });
+        //protoinstance.fieldvalue("fieldOfView", 0.7);
+        
+        const groupNode = ( ():X3D.SFNode => {
             const retVal = this.createNode("Group") as X3D.GroupProxy;
             const shape:X3D.ShapeProxy = this.createNode("Shape") as X3D.ShapeProxy;
+            const sphere:X3D.SphereProxy = this.createNode("Sphere") as X3D.SphereProxy;
+            sphere.radius=0.015;
+            
+            shape.geometry = sphere;
+            shape.appearance = this.createNode("Appearance");
+            shape.appearance.material = this.createNode("Material");
+            shape.appearance.material.diffuseColor = new X3D.SFColor(0.0,0.7,0.0);
             retVal.children.push(shape);
             return retVal as X3D.SFNode;
         })();
+        
+        const target = new X3D.SFVec3f(0.011, 0.069 , 0.231);
+        
+       
+        initValue("fieldOfView", 0.7);
+        initValue("label", groupNode);
+        initValue("target", target);
+        /*
+        const name = "label";
+        const field = protoinstance.getField(name);
+        console.log(`add_comment_activating_camera : field ${name} is ${field.getType()}`);
+        field.push(groupNode);
+        */
         
         this.scene_x3d.addNamedNode(protoName, protoinstance);
         this.label_layer.children.push(protoinstance);
         
         this.scene_x3d.addRoute(this.proximity_id, "position_changed", protoinstance,"position");
-        
+        this.scene_x3d.addRoute(this.proximity_id, "orientation_changed", protoinstance,"orientation");
         return;
     }
 }
