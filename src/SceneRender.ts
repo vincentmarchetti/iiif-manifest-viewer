@@ -6,6 +6,7 @@ import {Transform,
         Translation, 
         Placement, 
         relativeRotation,
+        relative_rotation_from_displacement,
         directionFromOrientation,
         directionFromDisplacement } from "@kshell/iiif-x3d-transforms";
         
@@ -46,6 +47,11 @@ export interface SceneHooks {
 
 type AxesValues = manifesto.AxesValues; // rem: an array of 4 numbers
 
+type CameraGeometry = {
+    location : Vector3,
+    center   : Vector3,
+    orientation : Rotation
+};  
 
 function TransformsForBody( resource : manifesto.JSONLDResource):Transform[] {
     if ((resource as any).isSpecificResource ){
@@ -693,6 +699,90 @@ export class SceneRender {
         
     }
     
+    
+    private location_from_pointselector(ps: manifesto.PointSelector):Vector3{
+        return (Transform.from_manifesto_transform(ps) as Translation).toVector3();
+    }
+    
+    private location_from_lookat( lookAtOrNull:manifesto.JSONLDResource | null ) : Vector3 | null {
+        if (lookAtOrNull == null) return null;
+        const lookAt:manifesto.JSONLDResource =  lookAtOrNull;
+        
+        if (lookAt.ResourceType == "PointSelector"){
+            return this.location_from_pointselector(lookAt as manifesto.PointSelector)            
+        }
+        
+        if (lookAt.ResourceType == "Annotation"){
+            const lookat_anno_id = lookAt.ResourceId;
+            if (!this.annotations.containsById( lookat_anno_id )){
+                const msg:string = `SceneRender.location_from_lookat_from_lookat : resource ${lookat_anno_id} not found`;
+                throw new Error(msg);
+            }
+            const lookAt_anno:manifesto.Annotation = this.annotations.getById(lookat_anno_id);
+            const targetExp:manifesto.BodyTargetExpansion = manifesto
+                                                            .expand_annotation(lookAt_anno)
+                                                            .target;     
+            if (targetExp.specifier == null && targetExp.source.ResourceId == "Scene") 
+                return new Vector3(0,0,0);
+            if ((targetExp.specifier?.Selector as manifesto.JSONLDResource).ResourceType == "PointSelector"){
+                // reminder: the "! below is the typescript non-null assertion operator
+                return this.location_from_pointselector( targetExp.specifier!.Selector as manifesto.PointSelector );
+            }
+        }
+        const msg = `SceneRender.translation_from_lookat | unsupported type ${lookAt.ResourceType}`;
+        throw new Error(msg);
+    }
+    
+    private location_from_manifesto_transforms( transforms:manifesto.ITransform[] ):Vector3{
+        return transforms.map( (t:manifesto.ITransform):Transform =>
+            Transform.from_manifesto_transform(t))
+            .reduce( (accum:Vector3, t:Transform):Vector3 => {
+                return t.applyToVector3(accum);
+            }, new Vector3(0,0,0));
+    }
+    
+    private rotation_from_manifesto_transforms( transforms:manifesto.ITransform[] ):Rotation{
+        throw new Error(`unimplemented`);
+   }
+    
+    private get_camera_geometry(camera_anno:manifesto.Annotation):CameraGeometry{
+        const anno_expansion:manifesto.AnnotationExpansion = 
+            manifesto.expand_annotation( camera_anno );
+            
+        if (!(anno_expansion.body.source as any).isCamera )
+            throw new Error(`SceneRender.get_camera_geometry: invalid body`);
+        const camera = (anno_expansion.body.source as any) as manifesto.Camera;
+            
+        const targetLocation = this
+                .location_from_manifesto_transforms( anno_expansion.target.transforms );
+                
+        const bodyLocation   = this
+                .location_from_manifesto_transforms( anno_expansion.body.transforms );
+                
+        const cameraLocation = new  Vector3().addVectors( targetLocation, bodyLocation);
+
+        const centerLocation =  this.location_from_lookat( camera.LookAt ) ?? targetLocation;
+        
+        
+        
+        const cameraOrientation:Rotation = ( ()=> {
+            if (camera.LookAt == null){
+                return this.rotation_from_manifesto_transforms( anno_expansion.body.transforms );
+            }
+            else{
+                const displacement = new Vector3().subVectors( centerLocation, cameraLocation );
+                return relative_rotation_from_displacement(displacement);
+            };            
+        })();
+                                
+        return {
+            location : cameraLocation,
+            center   : centerLocation,
+            orientation : cameraOrientation
+        };
+        
+    }
+    
     private add_comment_activating_camera(cac_annotations:manifesto.CACTriple, keystr:string="00"):void{
         console.debug(`entering add_comment_activating_camera`);
         const protoName:string = `label_instance_${keystr}`;
@@ -715,14 +805,17 @@ export class SceneRender {
             sphere.radius=0.015;
             
             shape.geometry = sphere;
-            shape.appearance = this.createNode("Appearance");
-            shape.appearance.material = this.createNode("Material");
-            shape.appearance.material.diffuseColor = new X3D.SFColor(0.0,0.7,0.0);
+            const appearance = this.createNode("Appearance") as X3D.AppearanceProxy;
+            shape.appearance = appearance;
+            const material = this.createNode("Material") as X3D.MaterialProxy;
+            appearance.material = material;
+            material.diffuseColor = new this.manifest_render.x3dLib.SFColor(0.0,0.7,0.0);
             retVal.children.push(shape);
             return retVal as X3D.SFNode;
         })();
         
-        const target = new X3D.SFVec3f(0.011, 0.069 , 0.231);
+        //const camera_geometry=this.get_camera_geometry(cac_annotations.camera);
+        const target = new this.manifest_render.x3dLib.SFVec3f(0.011, 0.069 , 0.231);
         
        
         initValue("fieldOfView", 0.7);
