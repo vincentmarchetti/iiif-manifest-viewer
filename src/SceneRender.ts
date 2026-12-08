@@ -142,8 +142,16 @@ export class SceneRender {
     private proximity_id! : X3D.ProximitySensorProxy;
     
     private createNode( tag:string ) {
-        console.debug(`SceneRender.createNode ${tag}`);
+        //console.debug(`SceneRender.createNode ${tag}`);
         return this.scene_x3d.createNode(tag);
+    }
+    
+    private createSFVec3f( vec:Vector3 ):X3D.SFVec3f{
+        return new this.manifest_render.x3dLib.SFVec3f(vec.x,vec.y,vec.z);
+    }
+    
+    private createSFRotation( rotation:Rotation ):X3D.SFRotation {
+        return new this.manifest_render.x3dLib.SFRotation(...rotation.x3dArgs)
     }
 
     /**
@@ -235,7 +243,7 @@ export class SceneRender {
             }
             */
             const cac_structures:manifesto.CACTriple[] = manifesto.cac_triples(this.annotations);
-            cac_structures.slice(0,1).forEach( (cac_triple:manifesto.CACTriple, index:number):void => {
+            cac_structures.forEach( (cac_triple:manifesto.CACTriple, index:number):void => {
                 this.add_comment_activating_camera( cac_triple, index.toString());
             });
             
@@ -742,8 +750,15 @@ export class SceneRender {
     }
     
     private rotation_from_manifesto_transforms( transforms:manifesto.ITransform[] ):Rotation{
-        throw new Error(`unimplemented`);
-   }
+        const placements =  transformsToPlacements(
+            transforms.map( (t:manifesto.ITransform):Transform => 
+                            Transform.from_manifesto_transform(t))
+        );
+        if (placements.length > 1){
+            console.warn(`SceneRender.rotation_from_manifesto_transforms: invalid camera Transform`);
+        }
+        return placements[0].rotation;
+    }
     
     private get_camera_geometry(camera_anno:manifesto.Annotation):CameraGeometry{
         const anno_expansion:manifesto.AnnotationExpansion = 
@@ -761,23 +776,23 @@ export class SceneRender {
                 
         const cameraLocation = new  Vector3().addVectors( targetLocation, bodyLocation);
 
-        const centerLocation =  this.location_from_lookat( camera.LookAt ) ?? targetLocation;
+        const cameraCenter =  this.location_from_lookat( camera.LookAt ) ?? targetLocation;
         
-        
+        console.debug(`SceneRender.get_camera_geometry : location ${cameraLocation} center ${cameraCenter}` );
         
         const cameraOrientation:Rotation = ( ()=> {
             if (camera.LookAt == null){
                 return this.rotation_from_manifesto_transforms( anno_expansion.body.transforms );
             }
             else{
-                const displacement = new Vector3().subVectors( centerLocation, cameraLocation );
+                const displacement = new Vector3().subVectors( cameraCenter, cameraLocation );
                 return relative_rotation_from_displacement(displacement);
             };            
         })();
                                 
         return {
             location : cameraLocation,
-            center   : centerLocation,
+            center   : cameraCenter,
             orientation : cameraOrientation
         };
         
@@ -790,7 +805,7 @@ export class SceneRender {
         
         const initValue = ((name:string, value) => {
             const field = protoinstance.getField(name);
-            console.log(`add_comment_activating_camera.initValue : field ${name} is ${field.getType()}`);
+            console.log(`add_comment_activating_camera.initValue : field ${name} is ${field.getType()} value ${value}`);
             if (field.getType() == this.manifest_render.x3dLib.X3DConstants.MFNode)
                 (field as any).push(value);
             else
@@ -814,13 +829,37 @@ export class SceneRender {
             return retVal as X3D.SFNode;
         })();
         
-        //const camera_geometry=this.get_camera_geometry(cac_annotations.camera);
-        const target = new this.manifest_render.x3dLib.SFVec3f(0.011, 0.069 , 0.231);
+
+        const camera_geometry=this.get_camera_geometry(cac_annotations.camera);
+        const cameraResource:manifesto.Camera = manifesto.expand_annotation(
+                                                    cac_annotations.camera
+                                                ).body.source as any as manifesto.Camera;
+        
+        const commentExp = manifesto.expand_annotation(
+            cac_annotations.commenting
+        );
+        
+        const commentCenter:Vector3 = this.location_from_manifesto_transforms(
+            commentExp.target.transforms
+        );
+        
+        const target = new this.manifest_render.x3dLib.SFVec3f(
+            commentCenter.x,
+            commentCenter.y,
+            commentCenter.z);
+            
+        const visibility = ( ()=>{
+            const v =   new Vector3()
+                        .subVectors(camera_geometry.location, commentCenter)
+                        .normalize();
+            return new this.manifest_render.x3dLib.SFVec3f(v.x,v.y,v.z);
+        })();
         
        
         initValue("fieldOfView", 0.7);
         initValue("label", groupNode);
         initValue("target", target);
+        initValue("visibility", visibility);
         /*
         const name = "label";
         const field = protoinstance.getField(name);
@@ -833,6 +872,32 @@ export class SceneRender {
         
         this.scene_x3d.addRoute(this.proximity_id, "position_changed", protoinstance,"position");
         this.scene_x3d.addRoute(this.proximity_id, "orientation_changed", protoinstance,"orientation");
+        
+        camera_geometry.center = commentCenter;
+        
+        
+        const viewpointNode = this.createNode("Viewpoint") as X3D.ViewpointProxy;
+        const fov = (cameraResource.FieldOfView ?? 45.0) * (Math.PI/180.0); // in radians
+        viewpointNode.fieldOfView = fov;
+        
+        const apply_camera_geometry = ( (geom:CameraGeometry, vp:X3D.ViewpointProxy):void =>{
+            vp.position =         this.createSFVec3f( geom.location);                                                
+            vp.centerOfRotation = this.createSFVec3f( geom.center);
+            vp.orientation      = this.createSFRotation( geom.orientation);
+        });
+        
+        apply_camera_geometry(camera_geometry, viewpointNode);
+        this.scene_x3d.addNamedNode(`model_viewpoint_${keystr}`, viewpointNode);
+        this.model_layer.children.push(viewpointNode);
+        
+        const bool_trigger = this.createNode("BooleanTrigger") as X3D.BooleanTriggerProxy;
+        this.scene_x3d.addNamedNode(`viewpoint_trigger_${keystr}`, bool_trigger);
+        this.model_layer.children.push(bool_trigger);
+
+        this.scene_x3d.addRoute(protoinstance, "touchTime", bool_trigger,"set_triggerTime");
+        this.scene_x3d.addRoute(bool_trigger, "triggerTrue", viewpointNode,"set_bind");
+        
+        
         return;
     }
 }
