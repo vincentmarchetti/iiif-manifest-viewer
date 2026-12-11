@@ -20,6 +20,32 @@ import type X3D from "x_ite";
 type WrappedInline = X3D.ConcreteNodeTypes["Transform"] | X3D.ConcreteNodeTypes["Inline"];
 type ColorType = [number,number,number];
 
+
+type CameraGeometry = {
+    location : Vector3,
+    center   : Vector3,
+    orientation : Rotation
+} 
+
+/*
+These definition do (and need to) match
+the names for type of IIIF Camera resources
+*/
+const enum CameraType {
+    Perspective = "PersectiveCamera",
+    Orthographic = "OrthographicCamera"
+}
+
+/*
+fieldOfView is not defined (in the Presentation 4 spec, as of 11 Dec 2026)
+for orthographic cameras. For perspective cameras is a value in degrees,
+0 < FieldOfView < 180
+*/
+type CameraProperties = {
+    type : CameraType,
+    fieldOfView : number
+}
+
 // Developer Note: Jan 13 2026, import of render_stub_content is strictly a 
 // development feature, not relevant to production level
 //import {render_stub_content} from "./render_stub_content.ts";
@@ -47,11 +73,6 @@ export interface SceneHooks {
 
 type AxesValues = manifesto.AxesValues; // rem: an array of 4 numbers
 
-type CameraGeometry = {
-    location : Vector3,
-    center   : Vector3,
-    orientation : Rotation
-};  
 
 function TransformsForBody( resource : manifesto.JSONLDResource):Transform[] {
     if ((resource as any).isSpecificResource ){
@@ -111,6 +132,8 @@ Am calling this class SceneRender just to cut down on the large and disparate
 uses of the term Scene
 */
 export class SceneRender {
+
+
 
     private manifest_render : IManifestRender;
     private scene_properties : manifesto.Scene;
@@ -243,8 +266,16 @@ export class SceneRender {
             }
             */
             const cac_structures:manifesto.CACTriple[] = manifesto.cac_triples(this.annotations);
+            
+            const model_camera: CameraProperties = {
+                type : CameraType.Perspective,
+                fieldOfView : 45.0
+            };
+            
             cac_structures.forEach( (cac_triple:manifesto.CACTriple, index:number):void => {
-                this.add_comment_activating_camera( cac_triple, index.toString());
+                this.add_comment_activating_camera( cac_triple, 
+                                                    model_camera,
+                                                    index.toString());
             });
             
             
@@ -798,7 +829,14 @@ export class SceneRender {
         
     }
     
-    private add_comment_activating_camera(cac_annotations:manifesto.CACTriple, keystr:string="00"):void{
+    private add_comment_activating_camera(  cac_annotations:manifesto.CACTriple, 
+                                            model_camera : CameraProperties,
+                                            keystr:string="00"):void{
+                                            
+        if (model_camera.type != CameraType.Perspective){
+            throw new Error( `SceneRender.add_comment_activating_camera: ${model_camera.type}`);
+        }
+        
         console.debug(`entering add_comment_activating_camera`);
         const protoName:string = `label_instance_${keystr}`;
         const protoinstance = this.scene_x3d.createProto("OverlayLabel") as X3D.X3DPrototypeInstanceProxy;
@@ -811,7 +849,6 @@ export class SceneRender {
             else
                 field.setValue(value);
         });
-        //protoinstance.fieldvalue("fieldOfView", 0.7);
         
         const groupNode = ( ():X3D.SFNode => {
             const retVal = this.createNode("Group") as X3D.GroupProxy;
@@ -856,7 +893,7 @@ export class SceneRender {
         })();
         
        
-        initValue("fieldOfView", 0.7);
+        initValue("fieldOfView", Math.PI*(model_camera.fieldOfView/180.0));
         initValue("label", groupNode);
         initValue("target", target);
         initValue("visibility", visibility);
