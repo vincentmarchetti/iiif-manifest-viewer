@@ -721,7 +721,12 @@ in -z direction from the shape.
 		<LayerSet activeLayer="1" order="0 1 2 3">
 		<Layer DEF="model_layer"
 		       containerField="layers" pickable="false"> <!-- Open the models Layer -->
-	    <Viewpoint DEF="model_viewpoint" position="0 0 10" orientation="0 0 1 0" fieldOfView="0.785398" description="Model Viewpoint"/>	
+	    <Viewpoint DEF="model_viewpoint" 
+	                    position="0 0 10" 
+	                    orientation="0 0 1 0" 
+	                    fieldOfView="0.785398" 
+	                    description="Model Viewpoint"
+	                    retainUserOffsets="true"/>	
 		<ProximitySensor DEF="proximity_id" center="0 0 0" size="100 100 100"/>
 		</Layer>  		<!-- Close the labels Layer -->
 
@@ -757,7 +762,7 @@ in -z direction from the shape.
 		    point="-1 0 0, -0.33 0.5 0, -0.33 0.20 0, 0.66 0.20 0, 0.66 -0.20 0, -0.33 -0.20 0, -0.33 -0.5 0" />
 		  </IndexedFaceSet>
 		  <Appearance>
-		    <Material diffuseColor="0 0 0" emissiveColor="1 1 0"/>
+		    <Material diffuseColor="0 0 0" emissiveColor="0 1 0"/>
 		  </Appearance>
 		</Shape>
 	  </Transform>
