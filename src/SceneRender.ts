@@ -876,6 +876,14 @@ export class SceneRender {
             cac_annotations.commenting
         );
         
+        const comment_text:string = ( ():string => {
+            const comment_body:manifesto.JSONLDResource = commentExp.body.source;
+            if (comment_body.ResourceType == "TextualBody")
+                return (comment_body as manifesto.TextualBody).Value;
+            return "NO COMMENT TEXT";
+        })();
+        
+        
         const commentCenter:Vector3 = this.location_from_manifesto_transforms(
             commentExp.target.transforms
         );
@@ -894,7 +902,7 @@ export class SceneRender {
         
        
         initValue("fieldOfView", Math.PI*(model_camera.fieldOfView/180.0));
-        initValue("string", keystr);
+        initValue("string", new this.manifest_render.x3dLib.MFString( [comment_text] ));
         initValue("target", target);
         initValue("visibility", visibility);
         /*
