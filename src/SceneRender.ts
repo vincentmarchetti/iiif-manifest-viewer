@@ -839,7 +839,7 @@ export class SceneRender {
         
         console.debug(`entering add_comment_activating_camera`);
         const protoName:string = `label_instance_${keystr}`;
-        const protoinstance = this.scene_x3d.createProto("OverlayLabel") as X3D.X3DPrototypeInstanceProxy;
+        const protoinstance = this.scene_x3d.createProto("FloatingLabel") as X3D.X3DPrototypeInstanceProxy;
         
         const initValue = ((name:string, value) => {
             const field = protoinstance.getField(name);
@@ -894,7 +894,7 @@ export class SceneRender {
         
        
         initValue("fieldOfView", Math.PI*(model_camera.fieldOfView/180.0));
-        initValue("label", groupNode);
+        initValue("string", keystr);
         initValue("target", target);
         initValue("visibility", visibility);
         /*
